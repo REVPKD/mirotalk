@@ -1036,7 +1036,7 @@ let surveyURL = 'https://www.questionpro.com/t/AUs7VZq00L';
 
 // Redirect on leave room
 let redirectActive = false;
-let redirectURL = '/newcall';
+let redirectURL = '/';
 
 let needToCreateOfferByPeer = {};
 
@@ -19311,7 +19311,7 @@ function showLobbyWaiting() {
     }).then((result) => {
         if (isWaitingInLobby && result.dismiss === Swal.DismissReason.cancel) {
             isWaitingInLobby = false;
-            openURL('/newcall');
+            openURL('/');
         }
     });
 }
@@ -19340,7 +19340,7 @@ function handleLobbyRejected() {
         showClass: { popup: 'animate__animated animate__fadeInDown' },
         hideClass: { popup: 'animate__animated animate__fadeOutUp' },
     }).then(() => {
-        openURL('/newcall');
+        openURL('/');
     });
 }
 
@@ -19396,7 +19396,7 @@ function handleRoomJoinLocked() {
         showClass: { popup: 'animate__animated animate__fadeInDown' },
         hideClass: { popup: 'animate__animated animate__fadeOutUp' },
     }).then(() => {
-        openURL('/newcall');
+        openURL('/');
     });
 }
 
@@ -19421,7 +19421,7 @@ function handleRoomBanned() {
         showClass: { popup: 'animate__animated animate__fadeInDown' },
         hideClass: { popup: 'animate__animated animate__fadeOutUp' },
     }).then(() => {
-        openURL('/newcall');
+        openURL('/');
     });
 }
 
@@ -19444,7 +19444,7 @@ function handleRoomLocked() {
         showClass: { popup: 'animate__animated animate__fadeInDown' },
         hideClass: { popup: 'animate__animated animate__fadeOutUp' },
     }).then((result) => {
-        if (result.isConfirmed) openURL('/newcall');
+        if (result.isConfirmed) openURL('/');
     });
 }
 
@@ -22402,7 +22402,7 @@ function handleKickedOut(config) {
         showClass: { popup: 'animate__animated animate__fadeInDown' },
         hideClass: { popup: 'animate__animated animate__fadeOutUp' },
     }).then(() => {
-        return exitRoom('/newcall');
+        return exitRoom('/');
     });
 }
 
@@ -22434,7 +22434,7 @@ function showAbout() {
  * Init Exit Meeting
  */
 function initExitMeeting() {
-    return exitRoom('/newcall');
+    return exitRoom('/');
 }
 
 /**
@@ -22442,7 +22442,10 @@ function initExitMeeting() {
  */
 function leaveRoom() {
     if (isLeavingRoom) return;
-    return surveyActive ? leaveFeedback() : exitRoom();
+    if (typeof thereArePeerConnections === 'function' && !thereArePeerConnections()) {
+        return exitRoom();
+    }
+    return confirmLeaveRoom();
 }
 
 /**
@@ -22524,24 +22527,21 @@ async function confirmRecordingDownload({ blob, file }) {
 }
 
 /**
- * Ask for feedback when room exit
+ * Confirmation dialog before leaving room
  */
-function leaveFeedback() {
+function confirmLeaveRoom() {
     return Swal.fire({
         allowOutsideClick: false,
         allowEscapeKey: false,
-        showDenyButton: true,
         showCancelButton: true,
         reverseButtons: true,
         focusConfirm: false,
         focusCancel: true,
         background: swBg,
-        imageUrl: images.feedback,
         position: 'center',
-        title: 'Leave the meeting?',
-        text: 'You can optionally rate your MiroTalk experience before you go.',
-        confirmButtonText: 'Leave without rating',
-        denyButtonText: 'Leave & rate',
+        title: 'Leave the coaching call?',
+        text: 'Are you sure you want to leave the call?',
+        confirmButtonText: 'Leave',
         cancelButtonText: 'Stay in meeting',
         customClass: {
             popup: 'mirotalk-leave-feedback-popup',
@@ -22551,14 +22551,16 @@ function leaveFeedback() {
     }).then((result) => {
         if (result.isConfirmed) {
             return exitRoom();
-        } else if (result.isDenied) {
-            return exitRoom(surveyURL);
         }
     });
 }
 
+function leaveFeedback() {
+    return confirmLeaveRoom();
+}
+
 function redirectOnLeave() {
-    const url = new URL(redirectActive ? redirectURL : '/newcall', window.location.href).href;
+    const url = new URL(redirectActive ? redirectURL : '/', window.location.href).href;
     const target = isEmbedded
         ? window.parent
         : getQueryParam('mirotalk_widget') === '1' && window.opener && !window.opener.closed

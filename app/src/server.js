@@ -886,14 +886,7 @@ app.get('/', OIDCAuth, (req, res) => {
 });
 
 // set new room name and join
-app.get('/newcall', OIDCAuth, (req, res) => {
-    if (!OIDC.enabled && hostCfg.protected) {
-        hostCfg.authenticated = false;
-        res.redirect('/login');
-    } else {
-        htmlInjector.injectHtml(views.newCall, res);
-    }
-});
+app.get('/newcall', (req, res) => { res.redirect('/'); });
 
 // Get Active rooms
 app.get('/activeRooms', OIDCAuth, (req, res) => {

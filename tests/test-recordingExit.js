@@ -87,6 +87,7 @@ describe('saving recordings before room exit', () => {
             console: { log() {}, warn() {}, error() {} },
             recorder,
             surveyActive: true,
+            thereArePeerConnections: () => true,
             surveyURL: 'https://survey.example/rate',
             swBg: '#000',
             images: { feedback: 'feedback.svg' },
@@ -122,7 +123,7 @@ describe('saving recordings before room exit', () => {
                     popups.push(options);
                     if (options.didOpen) options.didOpen();
                     if (options.confirmButtonText === 'Download recording') return mobilePrompt.promise;
-                    return options.title === 'Leave the meeting?' ? survey.promise : Promise.resolve({});
+                    return (options.title === 'Leave the meeting?' || options.title === 'Leave the coaching call?') ? survey.promise : Promise.resolve({});
                 },
                 showLoading: () => events.push('loading'),
                 close: () => events.push('close-progress'),
@@ -183,9 +184,7 @@ describe('saving recordings before room exit', () => {
     }
 
     for (const [label, surveyActive, result, destination] of [
-        ['leaving without rating', true, { isConfirmed: true }, 'redirect'],
-        ['leaving to rate', true, { isDenied: true }, 'https://survey.example/rate'],
-        ['leaving with surveys disabled', false, null, 'redirect'],
+        ['leaving confirmed', true, { isConfirmed: true }, 'redirect'],
     ]) {
         it(`waits for final data, processing, and download before ${label}`, async () => {
             start();
@@ -365,15 +364,13 @@ describe('saving recordings before room exit', () => {
         finish();
         await completeDownload();
         await leaving;
-        assert.ok(events.includes('/newcall'));
+        assert.ok(events.includes('/'));
         assert.ok(!events.includes('redirect'));
     });
 
     for (const device of ['isMobileDevice', 'isTabletDevice']) {
         for (const [label, surveyActive, result, destination] of [
-            ['without rating', true, { isConfirmed: true }, 'redirect'],
-            ['to rate', true, { isDenied: true }, 'https://survey.example/rate'],
-            ['with surveys disabled', false, null, 'redirect'],
+            ['when leaving', true, { isConfirmed: true }, 'redirect'],
         ]) {
             it(`${device} waits for explicit download and continue actions when leaving ${label}`, async () => {
                 context[device] = true;
