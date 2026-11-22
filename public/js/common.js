@@ -184,7 +184,18 @@ function shuffleText(input, finalValue, duration = 600) {
 }
 
 const roomName = document.getElementById('roomName');
-if (roomName) {
+const coachingJoinForm = document.getElementById('coachingJoinForm');
+const roomError = document.getElementById('roomError');
+if (coachingJoinForm) {
+    coachingJoinForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        joinRoom();
+    });
+    roomName.addEventListener('input', () => {
+        roomError.textContent = '';
+        roomName.removeAttribute('aria-invalid');
+    });
+} else if (roomName) {
     roomName.value = '';
     shuffleText(roomName, txt);
 
@@ -199,19 +210,6 @@ if (roomName) {
 // ####################################################################
 // LANDING | NEW CALL
 // ####################################################################
-
-const lastRoomContainer = document.getElementById('lastRoomContainer');
-const lastRoom = document.getElementById('lastRoom');
-const lastRoomName = window.localStorage.lastRoom ? window.localStorage.lastRoom : '';
-
-if (lastRoomContainer) {
-    lastRoomContainer.style.display = lastRoomName ? '' : 'none';
-}
-
-if (lastRoomContainer && lastRoom && lastRoomName) {
-    lastRoom.setAttribute('href', getJoinRoomPath(lastRoomName));
-    lastRoom.innerText = lastRoomName;
-}
 
 const genRoomButton = document.getElementById('genRoomButton');
 const joinRoomButton = document.getElementById('joinRoomButton');
@@ -260,20 +258,24 @@ function getUUID4() {
 }
 
 function joinRoom() {
-    const roomName = filterXSS(document.getElementById('roomName').value).trim().replace(/\s+/g, '-');
-    const roomValid = isValidRoomName(roomName);
+    const input = document.getElementById('roomName');
+    const room = filterXSS(input.value).trim().replace(/\s+/g, '-');
+    let error = '';
+    if (!room) error = 'Enter the room name your coach shared with you.';
+    else if (!isValidRoomName(room)) error = 'Check the room name and try again.';
 
-    if (!roomName) {
-        popup('warning', 'Room name empty!\nPlease pick a room name.');
+    if (error) {
+        if (roomError) {
+            roomError.textContent = error;
+            input.setAttribute('aria-invalid', 'true');
+            input.focus();
+        } else {
+            popup('warning', error);
+        }
         return;
     }
-    if (!roomValid) {
-        popup('warning', 'Invalid Room name!\nPath traversal pattern detected!');
-        return;
-    }
 
-    window.location.href = getJoinRoomPath(roomName);
-    window.localStorage.lastRoom = roomName;
+    window.location.href = getJoinRoomPath(room);
 }
 
 function getJoinRoomPath(roomId) {

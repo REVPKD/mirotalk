@@ -1,0 +1,87 @@
+body {
+    display: grid;
+    box-sizing: border-box;
+    min-height: 100vh;
+    margin: 0;
+    padding: clamp(16px, 5vw, 40px);
+    place-items: center;
+    background: #f6f7f8;
+    color: #19232f;
+    font:
+        1rem/1.5 system-ui,
+        sans-serif;
+}
+
+.coaching-card {
+    box-sizing: border-box;
+    width: min(100%, 440px);
+    padding: clamp(20px, 6vw, 36px);
+    border: 1px solid #dce2e7;
+    border-radius: 16px;
+    background: #fff;
+}
+
+.coaching-logo {
+    display: block;
+    width: 156px;
+    max-width: 100%;
+    height: auto;
+}
+
+h1 {
+    margin: 18px 0 8px;
+    font-size: clamp(1.5rem, 5vw, 1.875rem);
+    line-height: 1.2;
+}
+
+p {
+    margin: 0 0 24px;
+    color: #495969;
+}
+
+form {
+    display: grid;
+    gap: 8px;
+}
+
+label {
+    font-weight: 600;
+}
+
+input,
+button {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid #748492;
+    border-radius: 8px;
+    font: inherit;
+}
+
+button {
+    margin-top: 4px;
+    border-color: #25394c;
+    background: #25394c;
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #172a3d;
+}
+
+:focus-visible {
+    outline: 2px solid #306597;
+    outline-offset: 2px;
+}
+
+#roomError {
+    margin: 0;
+    color: #9e2525;
+}
+
+#roomError:empty {
+    margin-top: -8px;
+}

@@ -1399,8 +1399,6 @@ function getRoomId() {
     // Update Room name in settings
     if (myRoomId) myRoomId.innerText = roomId;
 
-    // Save room name in local storage
-    window.localStorage.lastRoom = roomId;
     return roomId;
 }
 
@@ -1843,8 +1841,8 @@ document.addEventListener('DOMContentLoaded', function () {
  */
 function initDocumentListeners() {
     document.addEventListener('click', (e) => {
-        if (!e.target.closest('.navbar-dropdown')) {
-            document.querySelectorAll('.navbar-dropdown-content.show').forEach((el) => el.classList.remove('show'));
+        if (!e.target.closest('.navbar-dropdown, .navbar-dropdown-content')) {
+            document.querySelectorAll('.navbar-dropdown-content.show').forEach(closeVideoDropdown);
         }
     });
 }
@@ -2217,6 +2215,8 @@ function handleRules(isPresenter) {
  * Hide not desired buttons
  */
 function handleButtonsRule() {
+    const hideSelfViewBtn = getId('hideSelfViewBtn');
+    if (hideSelfViewBtn) hideSelfViewBtn.hidden = !buttons.main.showHideMeBtn;
     const showExtraBtn =
         buttons.main.showExtraBtn &&
         Array.from(settingsExtraMenu.children).filter((el) => el.style.display !== 'none').length > 0;
@@ -2677,7 +2677,7 @@ async function whoAreYou() {
         allowOutsideClick: false,
         allowEscapeKey: false,
         background: swBg,
-        title: brand.app?.name || 'MiroTalk P2P',
+        title: '<img class="init-coaching-logo" src="/images/reversingpkd-logo.png" alt="REVERSINGPKD" />Join your coaching call',
         position: 'center',
         input: 'text',
         inputLabel: 'Display name',
@@ -2685,7 +2685,7 @@ async function whoAreYou() {
         inputAttributes: { maxlength: 254, id: 'usernameInput', ...(oidcIdentity.name && { readonly: 'true' }) },
         inputValue: window.localStorage.peer_name ? window.localStorage.peer_name : '',
         html: initUser, // inject html
-        confirmButtonText: `Join meeting`,
+        confirmButtonText: 'Join call',
         customClass: { popup: 'init-modal-size', confirmButton: 'init-join-button' },
         showClass: { popup: 'animate__animated animate__fadeInDown' },
         hideClass: { popup: 'animate__animated animate__fadeOutUp' },
@@ -6356,6 +6356,7 @@ async function loadLocalMedia(stream, kind) {
             const myVideoFullScreenBtn = document.createElement('button');
             const myVideoFocusBtn = document.createElement('button');
             const myVideoPinBtn = document.createElement('button');
+            const hideSelfViewBtn = document.createElement('button');
             const myVideoMirrorBtn = document.createElement('button');
             const myVideoZoomInBtn = document.createElement('button');
             const myVideoZoomOutBtn = document.createElement('button');
@@ -6457,6 +6458,14 @@ async function loadLocalMedia(stream, kind) {
             myVideoNavBar.appendChild(myCurrentSessionTime);
 
             !isMobileDevice && myVideoNavBar.appendChild(myVideoPinBtn);
+            hideSelfViewBtn.id = 'hideSelfViewBtn';
+            hideSelfViewBtn.type = 'button';
+            hideSelfViewBtn.className = className.hideMeOn;
+            hideSelfViewBtn.setAttribute('aria-label', 'Hide self-view');
+            hideSelfViewBtn.setAttribute('aria-controls', 'myVideoWrap');
+            updateHideSelfViewHint(hideSelfViewBtn);
+            hideSelfViewBtn.addEventListener('click', () => toggleSelfView(true));
+            myVideoNavBar.appendChild(hideSelfViewBtn);
 
             buttons.local.showVideoFocusBtn && myVideoNavBar.appendChild(myVideoFocusBtn);
 
@@ -6468,35 +6477,55 @@ async function loadLocalMedia(stream, kind) {
             // Local dropdown menu
             myDropdownDiv.className = 'navbar-dropdown';
             myDropdownBtn.id = 'myVideoDropdownBtn';
+            myDropdownBtn.type = 'button';
             myDropdownBtn.className = 'fas fa-ellipsis-vertical';
-            myDropdownBtn.setAttribute('aria-label', 'More options');
+            myDropdownBtn.setAttribute('aria-label', 'More self-view options');
+            myDropdownBtn.setAttribute('aria-controls', 'myVideoOptions');
+            myDropdownBtn.setAttribute('aria-expanded', 'false');
             myDropdownContent.className = 'navbar-dropdown-content';
+            myDropdownContent.id = 'myVideoOptions';
 
-            !isMobileDevice &&
-                myDropdownContent.appendChild(createResponsiveDropdownItem(myVideoPinBtn, 'Pin Video', 'compact'));
-            buttons.local.showVideoFocusBtn &&
-                myDropdownContent.appendChild(createResponsiveDropdownItem(myVideoFocusBtn, 'Focus Mode'));
+            const addSelfViewOption = (source, label, requiresTile = false, tier) => {
+                if (tier) source.classList.add('navbar-' + tier + '-action');
+                const option = document.createElement('button');
+                option.type = 'button';
+                option.className = 'navbar-dropdown-item';
+                const icon = document.createElement('i');
+                icon.setAttribute('aria-hidden', 'true');
+                const text = document.createElement('span');
+                text.textContent = label;
+                option.append(icon, text);
+                option.syncIcon = () => {
+                    icon.className = source.className;
+                    icon.style.color = source.style.color;
+                };
+                option.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    myDropdownBtn.closeDropdown(!requiresTile || !isHideMeActive);
+                    if (requiresTile && isHideMeActive && !toggleSelfView(true)) return;
+                    source.click();
+                });
+                myDropdownContent.appendChild(option);
+            };
+
+            if (!isMobileDevice) addSelfViewOption(myVideoPinBtn, 'Pin Video', true, 'compact');
+            if (buttons.local.showVideoFocusBtn) addSelfViewOption(myVideoFocusBtn, 'Focus Mode', true, 'secondary');
             if (showVideoPipBtn && buttons.local.showVideoPipBtn) {
-                myDropdownContent.appendChild(createResponsiveDropdownItem(myVideoPiPBtn, 'Picture in Picture'));
+                addSelfViewOption(myVideoPiPBtn, 'Picture in Picture', false, 'secondary');
             }
-            buttons.local.showSnapShotBtn &&
-                myDropdownContent.appendChild(createResponsiveDropdownItem(myVideoToImgBtn, 'Take Snapshot'));
-            buttons.local.showVideoCircleBtn &&
-                myDropdownContent.appendChild(createResponsiveDropdownItem(myPrivacyBtn, 'Video Privacy'));
-            myDropdownContent.appendChild(createDropdownItem(myVideoMirrorBtn, 'Mirror', myDropdownContent));
-            isVideoFullScreenSupported &&
-                myDropdownContent.appendChild(
-                    createDropdownItem(myVideoFullScreenBtn, 'Full Screen', myDropdownContent)
-                );
+            if (buttons.local.showSnapShotBtn) addSelfViewOption(myVideoToImgBtn, 'Take Snapshot', false, 'secondary');
+            if (buttons.local.showVideoCircleBtn) addSelfViewOption(myPrivacyBtn, 'Video Privacy', false, 'secondary');
+            addSelfViewOption(myVideoMirrorBtn, 'Mirror');
+            if (isVideoFullScreenSupported) addSelfViewOption(myVideoFullScreenBtn, 'Full Screen', true);
             if (buttons.local.showZoomInOutBtn) {
-                myDropdownContent.appendChild(createDropdownItem(myVideoZoomInBtn, 'Zoom In', myDropdownContent));
-                myDropdownContent.appendChild(createDropdownItem(myVideoZoomOutBtn, 'Zoom Out', myDropdownContent));
+                addSelfViewOption(myVideoZoomInBtn, 'Zoom In');
+                addSelfViewOption(myVideoZoomOutBtn, 'Zoom Out');
             }
 
             myDropdownDiv.appendChild(myDropdownBtn);
             document.body.appendChild(myDropdownContent);
             myDropdownBtn._dropdownContent = myDropdownContent;
-            handleDropdownEvents(myDropdownDiv, myDropdownBtn, myDropdownContent);
+            handleDropdownEvents(myDropdownDiv, myDropdownBtn, myDropdownContent, true);
 
             myVideoNavBar.appendChild(myVideoStatusIcon);
             myVideoNavBar.appendChild(myAudioStatusIcon);
@@ -7628,7 +7657,7 @@ function createResponsiveDropdownRangeItem(sourceRange, label, iconClass) {
  * @param {HTMLElement} dropdownBtn the trigger button
  * @param {HTMLElement} dropdownContent the dropdown content panel (appended to body)
  */
-function handleDropdownEvents(dropdownDiv, dropdownBtn, dropdownContent) {
+function handleDropdownEvents(dropdownDiv, dropdownBtn, dropdownContent, clickOnly = false) {
     let closeTimer = null;
 
     function showDropdown() {
@@ -7637,7 +7666,7 @@ function handleDropdownEvents(dropdownDiv, dropdownBtn, dropdownContent) {
             closeTimer = null;
         }
         document.querySelectorAll('.navbar-dropdown-content.show').forEach((el) => {
-            if (el !== dropdownContent) el.classList.remove('show');
+            if (el !== dropdownContent) closeVideoDropdown(el);
         });
         dropdownContent.classList.add('show');
 
@@ -7654,6 +7683,36 @@ function handleDropdownEvents(dropdownDiv, dropdownBtn, dropdownContent) {
         dropdownContent.style.left =
             Math.max(viewportPadding, Math.min(left, window.innerWidth - menuRect.width - viewportPadding)) + 'px';
         dropdownContent.style.right = 'auto';
+    }
+
+    if (clickOnly) {
+        dropdownBtn.closeDropdown = (restoreFocus = false) => {
+            const wasOpen = dropdownContent.classList.contains('show');
+            dropdownContent.classList.remove('show');
+            dropdownBtn.setAttribute('aria-expanded', 'false');
+            if (wasOpen && restoreFocus) dropdownBtn.focus({ preventScroll: true });
+        };
+        dropdownContent.closeDropdown = dropdownBtn.closeDropdown;
+        dropdownBtn.addEventListener('click', () => {
+            if (dropdownContent.classList.contains('show')) return dropdownBtn.closeDropdown();
+            Array.from(dropdownContent.children).forEach((option) => option.syncIcon());
+            showDropdown();
+            dropdownBtn.setAttribute('aria-expanded', 'true');
+            dropdownContent.querySelector('button')?.focus({ preventScroll: true });
+        });
+        const onEscape = (event) => {
+            if (event.key !== 'Escape' || !dropdownContent.classList.contains('show')) return;
+            event.stopPropagation();
+            dropdownBtn.closeDropdown(true);
+        };
+        dropdownBtn.addEventListener('keydown', onEscape);
+        dropdownContent.addEventListener('keydown', onEscape);
+        dropdownContent.addEventListener('focusout', (event) => {
+            if (!dropdownContent.contains(event.relatedTarget) && event.relatedTarget !== dropdownBtn) {
+                dropdownBtn.closeDropdown();
+            }
+        });
+        return;
     }
 
     function scheduleClose() {
@@ -7695,6 +7754,11 @@ function handleDropdownEvents(dropdownDiv, dropdownBtn, dropdownContent) {
             showDropdown();
         }
     });
+}
+
+function closeVideoDropdown(dropdownContent) {
+    if (dropdownContent.closeDropdown) dropdownContent.closeDropdown();
+    else dropdownContent.classList.remove('show');
 }
 
 /**
@@ -8427,6 +8491,7 @@ function handleVideoPinUnpin(elemId, pnId, camId, peerId, isScreen = false) {
     if (btnPn && videoPlayer && cam) {
         btnPn.addEventListener('click', () => {
             if (isMobileDevice) return;
+            if (elemId === 'myVideo' && isHideMeActive && pinnedVideoPlayerId !== elemId) return;
             playSound('click');
             isVideoPinned = !isVideoPinned;
             if (isVideoPinned) {
@@ -8477,13 +8542,14 @@ function scheduleParticipantViewRestore() {
 function autoPinVideoForLayout() {
     if (isVideoPinned) return true;
     const presenterPinButtons = [];
-    if (isPresenter && myVideoPinBtn) presenterPinButtons.push(myVideoPinBtn);
+    const selfPinButton = isHideMeActive ? null : myVideoPinBtn;
+    if (isPresenter && selfPinButton) presenterPinButtons.push(selfPinButton);
     Object.keys(allPeers).forEach((peerId) => {
         if (allPeers[peerId]?.peer_presenter) presenterPinButtons.push(getId(peerId + '_pinUnpin'));
     });
     const pinButton =
         presenterPinButtons.find(Boolean) ||
-        myVideoPinBtn ||
+        selfPinButton ||
         document.querySelector('#videoMediaContainer button[id$="_pinUnpin"]');
     if (!pinButton) return false;
     pinButton.click();
@@ -8609,6 +8675,7 @@ function handleVideoFocusMode(remoteVideoFocusBtn, remoteVideoWrap, remoteMedia)
                 return userLog('toast', 'To use this feature, please toggle Hide self view before', 6000);
             }
             isHideALLVideosActive = !isHideALLVideosActive;
+            updateHideSelfViewHint();
             e.target.style.color = isHideALLVideosActive ? 'lime' : 'white';
             if (isHideALLVideosActive) {
                 remoteVideoWrap.style.width = '100%';
@@ -8994,13 +9061,28 @@ function setShareRoomBtn() {
  * Hide myself from room view
  */
 function setHideMeButton() {
-    hideMeBtn.addEventListener('click', (e) => {
-        if (isHideALLVideosActive) {
-            return userLog('toast', 'To use this feature, please toggle video focus mode', 6000);
-        }
-        isHideMeActive = !isHideMeActive;
-        handleHideMe(isHideMeActive);
-    });
+    hideMeBtn.addEventListener('click', () => toggleSelfView());
+    getId('showSelfViewBtn').addEventListener('click', () => toggleSelfView(true));
+}
+
+function updateHideSelfViewHint(button = getId('hideSelfViewBtn')) {
+    if (!button) return;
+    const hint = isHideALLVideosActive
+        ? 'Turn off Focus mode to hide your self-view.'
+        : 'Hide your preview. Others can still see you.';
+    button.setAttribute('aria-description', hint);
+    if (!isMobileDevice) setTippy(button, hint, 'bottom');
+}
+
+function toggleSelfView(moveFocus = false) {
+    if (!myVideoWrap || (!isHideMeActive && !buttons.main.showHideMeBtn)) return false;
+    if (isHideALLVideosActive) {
+        userLog('toast', 'Turn off Focus mode to hide your self-view.', 6000);
+        return false;
+    }
+    isHideMeActive = !isHideMeActive;
+    handleHideMe(isHideMeActive, moveFocus);
+    return true;
 }
 
 /**
@@ -17822,10 +17904,20 @@ function syncKeepButtonsVisibleBtn() {
  * Handle hide myself from room view
  * @param {boolean} isHideMeActive
  */
-function handleHideMe(isHideMeActive) {
+function handleHideMe(isHideMeActive, moveFocus = false) {
     const hideMeIcon = hideMeBtn.querySelector('i');
+    const hideButton = getId('hideSelfViewBtn');
+    const dropdownButton = getId('myVideoDropdownBtn');
+    const dropdown = dropdownButton.parentElement;
+    const dock = getId('selfViewDock');
+    dropdownButton.closeDropdown();
+    hideButton.hidden = !buttons.main.showHideMeBtn;
+    if (isHideMeActive) dock.appendChild(dropdown);
+    else hideButton.parentElement.appendChild(dropdown);
+    dock.hidden = !isHideMeActive;
+    hideMeBtn.lastChild.textContent = isHideMeActive ? ' Show self-view' : ' Hide self-view';
     if (isHideMeActive) {
-        if (isVideoPinned) myVideoPinBtn.click();
+        if (isVideoPinned && pinnedVideoPlayerId === 'myVideo') myVideoPinBtn.click();
         elemDisplay(myVideoWrap, false);
         setColor(hideMeIcon, 'red');
         hideMeIcon.className = className.hideMeOn;
@@ -17838,8 +17930,15 @@ function handleHideMe(isHideMeActive) {
     }
     syncScreenCameraLayout();
     resizeVideoMedia();
+    if (moveFocus) {
+        const nextButton = isHideMeActive ? getId('showSelfViewBtn') : hideButton.hidden ? dropdownButton : hideButton;
+        if (!isHideMeActive && hideButton.parentElement.style.display === 'none') {
+            hideButton.parentElement.style.display = '';
+        }
+        nextButton.focus({ preventScroll: true });
+    }
     screenReaderAccessibility.announceMessage(
-        isHideMeActive ? 'You are hidden from the room' : 'You are visible in the room'
+        isHideMeActive ? 'Your self-view is hidden' : 'Your self-view is visible'
     );
 }
 

@@ -189,23 +189,11 @@ describe('MiroTalk app switcher', () => {
         assert.equal(panel.style.maxHeight, '554px');
     });
 
-    it('is included only in the landing navigation without replacing existing links', () => {
+    it('is omitted from the coaching entrance', () => {
         const html = fs.readFileSync(path.join(__dirname, '../public/views/landing.html'), 'utf8');
         const landing = new JSDOM(html);
-        const nav = landing.window.document.querySelector('.landing-nav');
-        assert.equal(nav.querySelector('mirotalk-app-switcher').getAttribute('active-app'), 'p2p');
-        const navItems = [...nav.children];
-        assert.ok(
-            navItems.indexOf(nav.querySelector('mirotalk-app-switcher')) <
-                navItems.indexOf(nav.querySelector('#navGithubLink'))
-        );
-        assert.ok(
-            navItems.indexOf(nav.querySelector('#navGithubLink')) <
-                navItems.indexOf(nav.querySelector('#startMeetingLink'))
-        );
-        assert.equal(nav.querySelector('#navAboutLink').getAttribute('href'), '#about');
-        assert.equal(nav.querySelector('#startMeetingLink').getAttribute('href'), '#roomName');
-        assert.equal(landing.window.document.querySelectorAll('script[src="../js/appSwitcher.js"]').length, 1);
+        assert.equal(landing.window.document.querySelector('mirotalk-app-switcher'), null);
+        assert.equal(landing.window.document.querySelector('script[src$="/appSwitcher.js"]'), null);
         landing.window.close();
     });
 });
@@ -214,7 +202,7 @@ describe('MiroTalk app switcher visibility config', () => {
     const root = path.join(__dirname, '..');
     const brandSource = fs.readFileSync(path.join(root, 'public/js/brand.js'), 'utf8');
 
-    // Mirrors landing.html: starts hidden and brand.js runs before appSwitcher.js defines the element.
+    // The switcher starts hidden and brand.js runs before appSwitcher.js defines the element.
     async function renderWithBrand(serverBrand, inspect = (el) => el.hidden) {
         const dom = new JSDOM(
             '<!doctype html><body><nav><mirotalk-app-switcher id="appSwitcher" active-app="p2p" hidden></mirotalk-app-switcher></nav></body>',
@@ -247,13 +235,6 @@ describe('MiroTalk app switcher visibility config', () => {
         const envTemplate = fs.readFileSync(path.join(root, '.env.template'), 'utf8');
         assert.match(template, /appSwitcher: getEnvBoolean\(process\.env\.SHOW_APP_SWITCHER\),/);
         assert.match(envTemplate, /^SHOW_APP_SWITCHER=false\b/m);
-    });
-
-    it('starts hidden in the landing markup so it never flashes before brand settings load', () => {
-        const html = fs.readFileSync(path.join(root, 'public/views/landing.html'), 'utf8');
-        const landing = new JSDOM(html);
-        assert.equal(landing.window.document.getElementById('appSwitcher').hasAttribute('hidden'), true);
-        landing.window.close();
     });
 
     it('lets the hidden attribute override the component display style', () => {

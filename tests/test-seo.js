@@ -51,14 +51,12 @@ describe('test-seo', function () {
     });
 
     [true, false].forEach((htmlInjection) => {
-        it(`landing page resolves SEO placeholders (htmlInjection=${htmlInjection})`, () => {
-            const html = render({ htmlInjection, og: { url: 'https://example.com/' } });
-            assert.ok(html.includes('<link rel="canonical" href="https://example.com/" />'));
-            assert.ok(!/{{(CANONICAL_URL|JSON_LD)}}/.test(html));
-            const blocks = [...html.matchAll(/<script[^>]*type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
-            assert.strictEqual(blocks.length, 2);
-            blocks.forEach((b) => JSON.parse(b[1]));
-            assert.ok(html.includes('id="faq"') && html.includes('id="about"'));
+        it(`keeps the coaching entrance out of search and branded in previews (htmlInjection=${htmlInjection})`, () => {
+            const html = render({ htmlInjection, og: { title: 'MiroTalk', url: 'https://example.com/' } });
+            assert.ok(html.includes('<meta name="robots" content="noindex, nofollow" />'));
+            assert.ok(html.includes('<meta property="og:title" content="REVERSINGPKD Coaching Call" />'));
+            assert.ok(!html.includes('application/ld+json'));
+            assert.ok(!html.includes('MiroTalk'));
         });
     });
 

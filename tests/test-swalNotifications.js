@@ -595,7 +595,7 @@ describe('SweetAlert notification UX', () => {
         });
     }
 
-    for (const view of ['landing', 'newcall', 'login']) {
+    for (const view of ['newcall', 'login']) {
         it(`loads the shared renderer before utility alerts on ${view}`, () => {
             const html = read(`public/views/${view}.html`);
             const shared = html.indexOf('src="../js/swal.js"');

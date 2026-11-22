@@ -133,6 +133,71 @@
     cursor: pointer;
 }
 
+#hideSelfViewBtn[hidden],
+#selfViewDock[hidden] {
+    display: none !important;
+}
+
+#myVideoWrap > .navbar[style*='display: block'],
+#myVideoWrap > .navbar:focus-within {
+    display: flex !important;
+}
+
+#selfViewDock {
+    position: fixed;
+    z-index: 10;
+    bottom: calc(max(78px, var(--buttons-bar-reserve, 0px)) + env(safe-area-inset-bottom, 0px));
+    left: max(12px, env(safe-area-inset-left, 0px));
+    display: flex;
+    gap: 2px;
+    padding: 4px;
+    background: var(--navbar-bg);
+    border: var(--border);
+    border-radius: 12px;
+    box-shadow: var(--box-shadow);
+}
+
+body:has(#bottomButtons[data-position='vertical']) #selfViewDock {
+    left: max(86px, env(safe-area-inset-left, 0px));
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+}
+
+#selfViewDock button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 0;
+    color: #fff;
+    background: transparent;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+#selfViewDock #myVideoDropdownBtn {
+    justify-content: center;
+    min-width: 36px;
+}
+
+#selfViewDock button:hover {
+    background: var(--btns-bg-color);
+}
+
+#selfViewDock button:focus-visible,
+#hideSelfViewBtn:focus-visible,
+#myVideoOptions button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+
+@media (max-width: 500px) {
+    #selfViewDock {
+        bottom: calc(max(112px, var(--buttons-bar-reserve, 0px)) + env(safe-area-inset-bottom, 0px));
+    }
+}
+
 #videoPinMediaContainer .navbar {
     padding: 5px 10px 5px 5px;
     gap: 3px;
@@ -975,6 +1040,24 @@
     background: rgba(255, 255, 255, 0.1);
 }
 
+#myVideoOptions > button {
+    width: 100%;
+    min-height: 34px;
+    border: 0;
+    background: transparent;
+    text-align: left;
+}
+
+#myVideoOptions > button:hover,
+#myVideoOptions > button:focus-visible {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+#myVideoOptions > button > i {
+    width: 20px;
+    text-align: center;
+}
+
 .navbar-dropdown-item button,
 .navbar .navbar-dropdown-item button,
 .navbar .navbar-dropdown-content .navbar-dropdown-item button {
@@ -1159,6 +1242,21 @@ video:fullscreen {
 
 .screen-cam-overlay > .navbar {
     display: none !important;
+}
+
+#myVideoWrap.screen-cam-overlay > .navbar {
+    display: flex !important;
+    background: transparent;
+    pointer-events: none;
+    padding: 3px;
+}
+
+#myVideoWrap.screen-cam-overlay > .navbar > :not(#hideSelfViewBtn, .navbar-dropdown) {
+    display: none !important;
+}
+
+#myVideoWrap.screen-cam-overlay > .navbar button {
+    pointer-events: auto;
 }
 
 .screen-cam-overlay video {

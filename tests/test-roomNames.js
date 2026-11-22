@@ -47,28 +47,16 @@ function readRoom(context, window, href) {
 
 describe('room names', () => {
     for (const room of ['abc%', 'abc%25', 'abc%20', 'abc#?', 'abc/def', 'café', 'a+b', 'plain-room']) {
-        it(`preserves ${JSON.stringify(room)} from joining through settings, sharing and recent rooms`, () => {
+        it(`preserves ${JSON.stringify(room)} when joining and sharing`, () => {
             const { context, elements, window } = setup();
             // Add the input after initialization to avoid the random-name animation.
             elements.roomName = { value: room };
             vm.runInContext('joinRoom()', context);
-            assert.equal(window.localStorage.lastRoom, room);
-
             assert.equal(readRoom(context, window, window.location.href), room);
             assert.equal(context.myRoomId.innerText, room, 'settings show the original name');
-            assert.equal(window.localStorage.lastRoom, room, 'joining does not overwrite the name with URL encoding');
 
-            const sharedPath = vm.runInContext('getJoinRoomPath(window.localStorage.lastRoom)', context);
+            const sharedPath = vm.runInContext(`getJoinRoomPath(${JSON.stringify(room)})`, context);
             assert.equal(readRoom(context, window, sharedPath), room, 'shared links return to the same room');
-
-            const recent = setup(window.localStorage.lastRoom);
-            assert.equal(recent.elements.lastRoom.innerText, room);
-            assert.equal(recent.elements.lastRoomContainer.style.display, '');
-            assert.equal(
-                readRoom(recent.context, recent.window, recent.elements.lastRoom.href),
-                room,
-                'recent-room links return to the same room'
-            );
         });
     }
 
@@ -105,9 +93,13 @@ describe('room names', () => {
         assert.equal(readRoom(context, window, window.location.href), 'abc-%');
     });
 
-    it('hides the recent-room section when no room is stored', () => {
-        const { elements } = setup();
-        assert.equal(elements.lastRoomContainer.style.display, 'none');
+    it('does not offer or save a previous client’s room on a shared browser', () => {
+        const { context, elements, window } = setup('previous-client');
+        assert.equal(elements.lastRoom.href, undefined);
+        elements.roomName = { value: 'next-client' };
+        vm.runInContext('joinRoom()', context);
+        assert.equal(readRoom(context, window, window.location.href), 'next-client');
+        assert.notEqual(window.localStorage.lastRoom, 'next-client');
     });
 
     it('waiting room shows, checks and rejoins the original room name', async () => {

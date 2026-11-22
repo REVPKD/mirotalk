@@ -440,6 +440,17 @@ body {
     letter-spacing: -0.01em;
 }
 
+.init-coaching-logo {
+    display: block;
+    width: 140px;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto 10px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: #fff;
+}
+
 .init-user {
     z-index: 9999;
     display: flex;
