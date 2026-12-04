@@ -1180,6 +1180,51 @@ video:fullscreen {
     object-fit: contain;
 }
 
+/* A viewer's choice takes precedence over the inline defaults set by pinning and privacy changes. */
+video[data-video-fit='contain']:not(.videoCircle) {
+    object-fit: contain !important;
+}
+
+video[data-video-fit='cover']:not(.videoCircle) {
+    object-fit: cover !important;
+}
+
+.remote-camera-frame {
+    position: absolute;
+    inset: 0;
+    container-type: size;
+    pointer-events: none;
+}
+
+.remote-camera-picture {
+    position: absolute;
+    inset: 0;
+}
+
+.remote-camera-picture > video {
+    pointer-events: auto;
+}
+
+/* Swap the picture box dimensions for quarter turns so object-fit still uses the entire tile. */
+.remote-camera-picture:is([data-video-rotation='90'], [data-video-rotation='270']):not(:has(> .videoCircle)) {
+    inset: 50% auto auto 50%;
+    width: 100cqh;
+    height: 100cqw;
+    translate: -50% -50%;
+}
+
+.remote-camera-picture[data-video-rotation='90']:not(:has(> .videoCircle)) {
+    rotate: 90deg;
+}
+
+.remote-camera-picture[data-video-rotation='180']:not(:has(> .videoCircle)) {
+    rotate: 180deg;
+}
+
+.remote-camera-picture[data-video-rotation='270']:not(:has(> .videoCircle)) {
+    rotate: 270deg;
+}
+
 #myVideo.mirror {
     -webkit-transform: rotateY(180deg);
     -moz-transform: rotateY(180deg);

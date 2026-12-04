@@ -615,7 +615,6 @@ const muteEveryoneBtnDesktop = getId('muteEveryoneBtnDesktop');
 const hideEveryoneBtnDesktop = getId('hideEveryoneBtnDesktop');
 const stopScreenEveryoneBtnDesktop = getId('stopScreenEveryoneBtnDesktop');
 const ejectEveryoneBtnDesktop = getId('ejectEveryoneBtnDesktop');
-const activeRoomsBtn = getId('activeRoomsBtn');
 const lockRoomBtn = getId('lockRoomBtn');
 const unlockRoomBtn = getId('unlockRoomBtn');
 const joinLockBtn = getId('joinLockBtn');
@@ -1866,6 +1865,10 @@ function initCursorLightEffect() {
  * On body load Get started
  */
 async function initClientPeer() {
+    if (!(await CoachingCapture.consent())) {
+        window.location.replace('/call');
+        return;
+    }
     await getThemes();
     setTheme();
 
@@ -1885,6 +1888,12 @@ async function initClientPeer() {
 
     // Disable the HTTP long-polling transport
     signalingSocket = io({ transports: ['websocket'] });
+    CoachingCapture.setup(signalingSocket, {
+        room: () => roomId,
+        audio: () => localAudioMediaStream?.getAudioTracks()[0],
+        camera: () => ({ video: myVideo, enabled: myVideoStatus, private: isVideoPrivacyActive,
+            track: localVideoMediaStream?.getVideoTracks()[0] }),
+    });
 
     const transport = signalingSocket.io.engine.transport.name; // in most cases, "polling"
     console.log('02. Connection transport', transport);
@@ -2027,6 +2036,7 @@ async function handleConnect() {
  * @param {object} config data
  */
 function handleServerInfo(config) {
+    CoachingCapture.setIce(config.coachingIceServers);
     console.log('13. Server info', config);
 
     const {
@@ -2318,7 +2328,6 @@ function handleButtonsRule() {
 
     // Settings buttons
     displayElements([
-        { element: activeRoomsBtn, display: buttons.settings.showActiveRoomsBtn },
         { element: micOptionsDiv, display: buttons.settings.showMicOptionsBtn || isPresenter, mode: 'block' },
         { element: captionEveryoneBtn, display: buttons.settings.showCaptionEveryoneBtn, mode: 'grid' },
         { element: muteEveryoneBtn, display: buttons.settings.showMuteEveryoneBtn, mode: 'grid' },
@@ -4406,6 +4415,7 @@ async function joinToChannel() {
     sendToServer('join', {
         join_data_time: getDataTimeString(),
         channel: roomId,
+        coachingConsent: CoachingCapture.version(),
         channel_password: thisRoomPassword,
         peer_info: peerInfo,
         peer_uuid: myPeerUUID,
@@ -6918,6 +6928,10 @@ async function loadRemoteMediaStream(stream, peers, peer_id, kind) {
             const remoteVideoToImgBtn = document.createElement('button');
             const remoteVideoFullScreenBtn = document.createElement('button');
             const remoteVideoPinBtn = document.createElement('button');
+            const remoteVideoFitBtn = document.createElement('button');
+            const remoteVideoRotateBtn = document.createElement('button');
+            const remoteCameraFrame = document.createElement('div');
+            const remoteCameraPicture = document.createElement('div');
             const remoteVideoFocusBtn = document.createElement('button');
             const remoteVideoMirrorBtn = document.createElement('button');
             const remoteVideoZoomInBtn = document.createElement('button');
@@ -7067,6 +7081,8 @@ async function loadRemoteMediaStream(stream, peers, peer_id, kind) {
                 remoteDropdownContent.appendChild(
                     createResponsiveDropdownItem(remoteVideoPinBtn, 'Pin Video', 'compact')
                 );
+            remoteDropdownContent.appendChild(setupRemoteVideoFit(remoteMedia, remoteVideoFitBtn));
+            remoteDropdownContent.appendChild(setupRemoteVideoRotation(remoteCameraPicture, remoteVideoRotateBtn));
             buttons.remote.showVideoFocusBtn &&
                 remoteDropdownContent.appendChild(createResponsiveDropdownItem(remoteVideoFocusBtn, 'Focus Mode'));
             if (showVideoPipBtn && buttons.remote.showVideoPipBtn) {
@@ -7127,6 +7143,8 @@ async function loadRemoteMediaStream(stream, peers, peer_id, kind) {
 
             // attach to remote video nav bar
             !isMobileDevice && remoteVideoNavBar.appendChild(remoteVideoPinBtn);
+            remoteVideoNavBar.appendChild(remoteVideoFitBtn);
+            remoteVideoNavBar.appendChild(remoteVideoRotateBtn);
 
             buttons.remote.showVideoFocusBtn && remoteVideoNavBar.appendChild(remoteVideoFocusBtn);
 
@@ -7163,7 +7181,11 @@ async function loadRemoteMediaStream(stream, peers, peer_id, kind) {
             remoteVideoWrap.appendChild(remoteVideoNavBar);
             remoteVideoWrap.appendChild(remoteVideoAvatarImage);
             remoteVideoWrap.appendChild(remotePitchMeter);
-            remoteVideoWrap.appendChild(remoteMedia);
+            remoteCameraFrame.className = 'remote-camera-frame';
+            remoteCameraPicture.className = 'remote-camera-picture';
+            remoteCameraPicture.appendChild(remoteMedia);
+            remoteCameraFrame.appendChild(remoteCameraPicture);
+            remoteVideoWrap.appendChild(remoteCameraFrame);
             remoteVideoWrap.appendChild(remotePeerName);
 
             createVideoLoadingSpinner(remoteVideoWrap, remoteMedia);
@@ -7618,6 +7640,44 @@ function createResponsiveDropdownItem(sourceButton, label, tier = 'secondary') {
     proxyButton.removeAttribute('style');
     proxyButton.addEventListener('click', () => sourceButton.click());
     return createDropdownItem(proxyButton, label);
+}
+
+/** Add a local fit override to one remote camera and keep both controls in sync. */
+function setupRemoteVideoFit(video, button) {
+    button.type = 'button';
+    button.className = 'fas fa-arrows-alt';
+    const item = createResponsiveDropdownItem(button, 'Fit / fill video', 'compact');
+    const menuButton = item.querySelector('button');
+    const menuLabel = item.querySelector('span');
+
+    const updateLabel = (label) => {
+        setTippy(button, label, 'bottom');
+        menuButton.setAttribute('aria-label', label);
+        menuLabel.textContent = label;
+    };
+
+    updateLabel('Fit / fill video');
+    button.addEventListener('click', () => {
+        const fit = video.dataset.videoFit || getComputedStyle(video).objectFit;
+        video.dataset.videoFit = fit === 'contain' ? 'cover' : 'contain';
+        updateLabel(video.dataset.videoFit === 'contain' ? 'Fill video tile' : 'Fit whole video');
+    });
+    return item;
+}
+
+/** Rotate one remote camera clockwise without changing the stream. */
+function setupRemoteVideoRotation(picture, button) {
+    const label = 'Rotate video 90° clockwise';
+    button.type = 'button';
+    button.className = 'fas fa-rotate-right';
+    setTippy(button, label, 'bottom');
+    const item = createResponsiveDropdownItem(button, label, 'compact');
+    button.addEventListener('click', () => {
+        const rotation = (Number(picture.dataset.videoRotation || 0) + 90) % 360;
+        if (rotation) picture.dataset.videoRotation = String(rotation);
+        else delete picture.dataset.videoRotation;
+    });
+    return item;
 }
 
 /**
@@ -8260,7 +8320,7 @@ function handleVideoPlayerFs(videoId, videoFullScreenBtnId, peer_id = null) {
     if (!videoPlayer || !videoFullScreenBtn) return;
 
     // Prefer fullscreen on the wrapper tile (.Camera/.Screen) to avoid browser-specific fullscreen video behaviors
-    const videoWrap = videoPlayer.closest('.Camera, .Screen') || videoPlayer.parentElement;
+    const videoWrap = peerVideoMediaElements[videoId] || videoPlayer.closest('.Camera, .Screen') || videoPlayer.parentElement;
     const fsTarget = videoWrap || videoPlayer;
 
     // Detect if this fullscreen handler is attached to a screen-share tile
@@ -11860,10 +11920,6 @@ function setupMySettings() {
     // Copy or share room URL
     copyRoomUrlBtn.addEventListener('click', () => {
         typeof navigator.share === 'function' ? shareRoomUrl() : copyRoomURL();
-    });
-    // Fetch and display all active rooms with their participant counts
-    activeRoomsBtn.addEventListener('click', () => {
-        getActiveRooms();
     });
     // send invite by email to join room in a specified data-time
     roomSendEmailBtn.addEventListener('click', () => {
@@ -18973,13 +19029,6 @@ function ejectEveryone() {
             emitPeersAction('ejectAll');
         }
     });
-}
-
-/**
- * Get active rooms from the server
- */
-function getActiveRooms() {
-    openURL('/activeRooms', true);
 }
 
 /**

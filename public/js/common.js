@@ -187,9 +187,61 @@ const roomName = document.getElementById('roomName');
 const coachingJoinForm = document.getElementById('coachingJoinForm');
 const roomError = document.getElementById('roomError');
 if (coachingJoinForm) {
-    coachingJoinForm.addEventListener('submit', (event) => {
+    const joinButton = document.getElementById('joinBtn');
+    const createButton = document.getElementById('coachingCreateRoom');
+    const createStatus = document.getElementById('coachingCreateStatus');
+    const createdRoom = document.getElementById('coachingCreatedRoom');
+    const invite = document.getElementById('coachingInvite');
+    const enter = document.getElementById('coachingEnterRoom');
+    async function requestCoachingRoom(body) {
+        const response = await fetch('/coaching/room', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        });
+        if (!response.ok) throw new Error('Room unavailable');
+        return response.json();
+    }
+    const email = new URLSearchParams(location.hash.slice(1)).get('email');
+    if (email) {
+        roomName.value = email;
+        history.replaceState(null, '', location.pathname + location.search);
+    }
+    coachingJoinForm.addEventListener('submit', async (event) => {
         event.preventDefault();
-        joinRoom();
+        if (joinButton.disabled) return;
+        try {
+            joinButton.disabled = true;
+            const { url } = await requestCoachingRoom({ action: 'email', email: roomName.value.trim() });
+            location.assign(url);
+        } catch {
+            roomError.textContent = 'Could not open the call. Check the email and try again.';
+            joinButton.disabled = false;
+        }
+    });
+    createButton?.addEventListener('click', async () => {
+        createButton.disabled = true;
+        createStatus.hidden = false;
+        createStatus.textContent = 'Creating room…';
+        try {
+            const { url, handle } = await requestCoachingRoom({ action: 'create' });
+            invite.value = new URL(url, location.origin).href;
+            enter.href = url;
+            createStatus.textContent = 'Room ' + handle + ' is ready.';
+            createdRoom.hidden = false;
+        } catch {
+            createStatus.textContent = 'Could not create a room. Try again.';
+        } finally {
+            createButton.disabled = false;
+        }
+    });
+    document.getElementById('coachingCopyInvite')?.addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(invite.value);
+            createStatus.textContent = 'Room link copied.';
+        } catch {
+            invite.focus();
+            invite.select();
+            createStatus.textContent = 'Copy the selected link to share it.';
+        }
     });
     roomName.addEventListener('input', () => {
         roomError.textContent = '';

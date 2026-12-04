@@ -129,6 +129,7 @@ describe('room password guard', () => {
                     PORT: String(PORT),
                     JWT_KEY: 'test-jwt-key-0123456789-abcdefghijklmnop',
                     HOST_PROTECTED: 'false',
+                    COACHING_LEGACY_PRESENTER: 'true',
                     HOST_USER_AUTH: 'false',
                     NGROK_ENABLED: 'false',
                     SENTRY_ENABLED: 'false',

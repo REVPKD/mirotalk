@@ -358,6 +358,9 @@ body {
     font-weight: 600;
     letter-spacing: -0.01em;
 }
+.swal2-container.coaching-consent-dialog {
+    z-index: 10000;
+}
 #loadingDiv pre,
 #loadingDiv p {
     padding: 5px;

@@ -268,6 +268,15 @@ module.exports = {
         url: process.env.REDIRECT_URL || '/newcall',
     },
 
+    // ==========================================
+    // Coaching Calls
+    // ==========================================
+    // Prompt participants for recording/transcription consent before joining when capture is enabled.
+    // Disabled by default (COACHING_CONSENT_REQUIRED=false).
+    coaching: {
+        consentRequired: getEnvBoolean(process.env.COACHING_CONSENT_REQUIRED),
+    },
+
     // ##########################################################
     // 6. API & WEBHOOK
     // ##########################################################

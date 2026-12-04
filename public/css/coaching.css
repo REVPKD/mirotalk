@@ -247,6 +247,23 @@ button:active {
     transition: transform 0.2s ease;
 }
 
+.coaching-create { margin-top: 20px; }
+.coaching-secondary {
+    width: auto;
+    min-height: 36px;
+    padding: 6px 13px;
+    border-color: var(--input-border);
+    background: var(--input-bg);
+    box-shadow: none;
+    font-size: 0.875rem;
+}
+.coaching-secondary:hover { background: rgba(56, 189, 248, 0.12); box-shadow: none; }
+#coachingCreatedRoom { margin-top: 14px; }
+#coachingInvite { margin-top: 6px; }
+#coachingCreateStatus { margin: 8px 0 0; font-size: 0.875rem; }
+.coaching-create-actions { display: flex; align-items: center; gap: 14px; }
+.coaching-create-actions a { color: #bae6fd; font-size: 0.875rem; }
+
 button:hover .btn-arrow {
     transform: translateX(3px);
 }

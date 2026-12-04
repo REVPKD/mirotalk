@@ -24,26 +24,23 @@
         <main class="coaching-card" aria-labelledby="coaching-title">
             <div class="coaching-header">
                 <img class="coaching-logo" src="/images/reversingpkd-logo.png" alt="REVERSINGPKD" />
-                <div class="security-badge">
-                    <span class="badge-dot"></span>
-                    <span>Encrypted & Private</span>
-                </div>
             </div>
 
             <h1 id="coaching-title">Join your coaching call</h1>
             <p id="coaching-hint">
-                Open the personal invitation link from your coach, or enter your room name below.
+                Enter the client’s email to join. Anyone who knows that email or has the room link can join.
             </p>
 
             <form id="coachingJoinForm" action="/" autocomplete="off">
-                <label for="roomName">Room name</label>
+                <label for="roomName">Client email</label>
                 <div class="input-wrapper">
                     <input
                         id="roomName"
-                        type="text"
+                        type="email"
+                        maxlength="254"
                         required
                         spellcheck="false"
-                        placeholder="e.g. Session-8492"
+                        placeholder="you@example.com"
                         aria-describedby="coaching-hint roomError"
                     />
                 </div>
@@ -55,6 +52,18 @@
                     </svg>
                 </button>
             </form>
+            <div class="coaching-create">
+                <button type="button" class="coaching-secondary" id="coachingCreateRoom">Create room</button>
+                <p id="coachingCreateStatus" role="status" hidden></p>
+                <div id="coachingCreatedRoom" hidden>
+                    <label for="coachingInvite">Share this room link</label>
+                    <input id="coachingInvite" type="url" readonly />
+                    <div class="coaching-create-actions">
+                        <button type="button" class="coaching-secondary" id="coachingCopyInvite">Copy link</button>
+                        <a id="coachingEnterRoom">Open room</a>
+                    </div>
+                </div>
+            </div>
             <noscript>Enable JavaScript to join your coaching call.</noscript>
         </main>
     </body>

@@ -175,7 +175,6 @@ const hostCfg = {
     ),
     authenticated: !config.host.protected,
     maxRoomParticipants: config.host.maxRoomParticipants,
-    showActiveRooms: config.host.showActiveRooms,
 };
 
 // Validate host user passwords if host protection or user authentication is enabled
@@ -547,6 +546,8 @@ const ipWhitelist = config.ipWhitelist;
 
 // OIDC - Open ID Connect
 const OIDC = config.oidc;
+const openCoachingMode =
+    !hostCfg.protected && !hostCfg.user_auth && !OIDC.enabled && process.env.COACHING_LEGACY_PRESENTER !== 'true';
 
 // Custom middleware function for OIDC authentication
 function OIDCAuth(req, res, next) {
@@ -616,7 +617,6 @@ const views = {
     newCall: path.join(__dirname, '../../', 'public/views/newcall.html'),
     notFound: path.join(__dirname, '../../', 'public/views/404.html'),
     privacy: path.join(__dirname, '../../', 'public/views/privacy.html'),
-    activeRooms: path.join(__dirname, '../../', 'public/views/activeRooms.html'),
     customizeRoom: path.join(__dirname, '../../', 'public/views/customizeRoom.html'),
     stunTurn: path.join(__dirname, '../../', 'public/views/testStunTurn.html'),
     waitingRoom: path.join(__dirname, '../../', 'public/views/waitingRoom.html'),
@@ -631,7 +631,6 @@ const filesPath = [
     views.newCall,
     views.client,
     views.login,
-    views.activeRooms,
     views.customizeRoom,
     views.waitingRoom,
 ];
@@ -640,6 +639,33 @@ const htmlInjector = new HtmlInjector(filesPath, config.brand || null);
 const channels = {}; // collect channels
 const sockets = {}; // collect sockets
 const peers = {}; // collect peers info grp by channels
+const { CoachingCalls, clientEmail } = require('./lib/coachingCalls');
+const coachingEnabled = process.env.COACHING_CAPTURE_ENABLED === 'true';
+const coachingConsentRequired = config.coaching?.consentRequired === true;
+const coachingConsentVersion = 1;
+const grace = Number(process.env.COACHING_RECONNECT_SECONDS || 60);
+if (!Number.isInteger(grace) || grace < 1 || grace > 600) throw new Error('Invalid COACHING_RECONNECT_SECONDS');
+function coachingSettings() {
+    const root = process.env.COACHING_ARCHIVE_DIR;
+    const token = process.env.COACHING_RECORDER_TOKEN;
+    if (!root || !path.isAbsolute(root) || !token || token.length < 32) {
+        throw new Error('Set an absolute COACHING_ARCHIVE_DIR and a COACHING_RECORDER_TOKEN (32+ characters)');
+    }
+    const real = fs.realpathSync(root);
+    const relative = path.relative(fs.realpathSync(dir.public), real);
+    if (!relative || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative))) {
+        throw new Error('The coaching archive must be outside the public directory');
+    }
+    if (process.platform !== 'win32' && (fs.statSync(real).mode & 0o077)) {
+        throw new Error('The coaching archive must be private (mode 0700)');
+    }
+    return { root: real, token, iceServers,
+        recorder: new URL(process.env.COACHING_RECORDER_URL || 'http://127.0.0.1:8765') };
+}
+const coachingCalls = new CoachingCalls({
+    ...(coachingEnabled ? coachingSettings() : {}),
+    grace: grace * 1000, log, occupied: (channel) => Object.hasOwn(peers, channel),
+});
 const presenters = {}; // collect presenters grp by channels
 const wbLocks = {}; // server-authoritative whiteboard lock state grp by channels
 const wbParticipantNames = {}; // presenter-controlled whiteboard participant attribution state grp by channels
@@ -734,6 +760,11 @@ const staticOptions = {
         // Add other headers if needed...
     },
 };
+
+// The coaching deployment does not publish a room directory.
+app.get(['/activeRooms', '/views/activeRooms.html', '/mattermost/views/activeRooms.html'], (_req, res) => {
+    res.sendStatus(404);
+});
 
 // Serve static files from root (/)
 app.use(express.static(dir.public, staticOptions));
@@ -876,7 +907,7 @@ app.get('/logout', (req, res) => {
 });
 
 // main page
-app.get('/', OIDCAuth, (req, res) => {
+app.get(['/', '/call'], OIDCAuth, (req, res) => {
     if (!OIDC.enabled && hostCfg.protected) {
         hostCfg.authenticated = false;
         res.redirect('/login');
@@ -885,13 +916,30 @@ app.get('/', OIDCAuth, (req, res) => {
     }
 });
 
+app.get('/coaching/config', (_req, res) => {
+    res.set('Cache-Control', 'no-store').json({
+        emailJoin: true,
+        captureEnabled: coachingEnabled,
+        consentRequired: coachingEnabled && coachingConsentRequired,
+        consentVersion: coachingEnabled && coachingConsentRequired ? coachingConsentVersion : null,
+    });
+});
+
+app.post('/coaching/room', createRoomTokenLimiter, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (req.body?.action === 'create') {
+        const handle = coachingCalls.createNumber();
+        return res.json({ handle, url: '/join/' + handle });
+    }
+    const email = clientEmail(req.body?.email);
+    if (req.body?.action !== 'email' || !email) {
+        return res.status(400).json({ message: 'Enter a valid client email.' });
+    }
+    return res.json({ url: '/join/' + coachingCalls.resolve(email) });
+});
+
 // set new room name and join
 app.get('/newcall', (req, res) => { res.redirect('/'); });
-
-// Get Active rooms
-app.get('/activeRooms', OIDCAuth, (req, res) => {
-    htmlInjector.injectHtml(views.activeRooms, res);
-});
 
 // Get Custom room
 app.get('/customizeRoom', OIDCAuth, (req, res) => {
@@ -1131,6 +1179,7 @@ app.get('/join/', async (req, res) => {
 app.get('/join/:roomId', function (req, res) {
     //
     const { roomId } = req.params;
+    if (!coachingCalls.canJoin(roomId)) return res.redirect('/call');
 
     if (!roomId) {
         log.warn('/join/:roomId empty', roomId);
@@ -1234,7 +1283,8 @@ app.post('/login', loginLimiter, (req, res) => {
 
 // UI buttons configuration
 app.get('/buttons', (req, res) => {
-    res.status(200).json({ message: config.buttons ? config.buttons : false });
+    const buttons = config.buttons;
+    res.status(200).json({ message: buttons ? { ...buttons, settings: { ...buttons.settings, showActiveRoomsBtn: false } } : false });
 });
 
 // UI themes configuration
@@ -1462,28 +1512,7 @@ function getMeetingURL(host) {
 
 // request active rooms endpoint
 app.get(`${apiBasePath}/activeRooms`, (req, res) => {
-    // Check if endpoint allowed
-    if (!hostCfg.showActiveRooms) {
-        return res.status(403).json({
-            error: 'This endpoint has been disabled. Please contact the administrator for further information.',
-        });
-    }
-    // Public endpoint gated only by config.ui.rooms.showActive: when enabled it
-    // intentionally returns the active rooms list without authorization so the
-    // event-zone dashboard (/activeRooms) can display it.
-    const { host } = req.headers;
-    const api = new ServerApi(host);
-
-    // Get active rooms
-    const activeRooms = api.getActiveRooms(peers);
-    res.json({ activeRooms: activeRooms });
-
-    // log.debug the output if all done
-    log.debug('MiroTalk get active rooms - Authorized', {
-        header: req.headers,
-        body: req.body,
-        activeRooms: activeRooms,
-    });
+    res.sendStatus(404);
 });
 
 // end of MiroTalk API v1
@@ -1650,6 +1679,30 @@ io.sockets.on('connect', async (socket) => {
     socket.channels = {};
     sockets[socket.id] = socket;
 
+    if (coachingEnabled) {
+        const offerBusy = new Set();
+        socket.on('coaching:offer', async (channel, offer, ack) => {
+            if (typeof channel !== 'string' || typeof ack !== 'function' || offerBusy.has(channel) ||
+                !Object.hasOwn(socket.channels, channel)) return;
+            offerBusy.add(channel);
+            try { ack(await coachingCalls.offer(channel, socket, offer)); }
+            catch { ack(null); }
+            finally { offerBusy.delete(channel); }
+        });
+        socket.on('coaching:stop', (channel) => {
+            if (typeof channel !== 'string' || !Object.hasOwn(socket.channels, channel)) return;
+            const room = coachingCalls.rooms.get(channel);
+            const member = room?.members.get(socket.id);
+            if (member) coachingCalls.stop(room, member);
+        });
+        socket.on('coaching:snapshotResult', (channel, result) => {
+            if (typeof channel !== 'string' || !Object.hasOwn(socket.channels, channel) ||
+                !Number.isSafeInteger(result?.interval) || result.interval < 1) return;
+            try { coachingCalls.snapshot(channel, socket, result); }
+            catch { log.error('Could not save coaching snapshot'); }
+        });
+    }
+
     const transport = socket.conn.transport.name; // in most cases, "polling"
     log.debug('[' + socket.id + '] Connection transport', transport);
 
@@ -1802,6 +1855,12 @@ io.sockets.on('connect', async (socket) => {
      */
     async function joinRoom(cfg, lobbyAdmitted = false) {
         if (!Validate.isValidData(cfg) || Array.isArray(cfg)) return;
+        if (typeof cfg.channel !== 'string' || !coachingCalls.canJoin(cfg.channel)) return socket.emit('coaching:ended');
+        if (coachingEnabled && coachingConsentRequired) {
+            if (cfg.coachingConsent !== coachingConsentVersion) return socket.emit('coaching:consentRequired');
+        }
+        if ((coachingEnabled || coachingCalls.isEmailRoom(cfg.channel)) &&
+            Object.keys(socket.channels).some((channel) => channel !== cfg.channel)) return;
 
         // Get peer IPv4 (::1 Its the loopback address in ipv6, equal to 127.0.0.1 in ipv4)
         const peer_ip = getSocketIP(socket);
@@ -1812,7 +1871,8 @@ io.sockets.on('connect', async (socket) => {
         }
 
         // Prevent XSS injection
-        const config = checkXSS(cfg);
+        const { coachingConsent: _coachingConsent, ...joinData } = cfg;
+        const config = checkXSS(joinData);
 
         if (!Validate.isValidData(config)) return;
 
@@ -1859,7 +1919,7 @@ io.sockets.on('connect', async (socket) => {
         // In the rooms of an open breakout session, and for peers moved by a ticket, the presenter role
         // is never granted to the first peer joining (rooms are briefly empty while peers move),
         // only by the ticket or the config.
-        const grantsFirstJoinPresenter = !breakoutTicket && !RoomBreakouts.isSessionRoom(channel);
+        const grantsFirstJoinPresenter = !openCoachingMode && !breakoutTicket && !RoomBreakouts.isSessionRoom(channel);
 
         // Security: an OIDC-authenticated peer joins with the name verified by the identity provider
         const verifiedPeerName = getVerifiedIdentityName(identity_token);
@@ -1975,7 +2035,7 @@ io.sockets.on('connect', async (socket) => {
             // A main room emptied by its breakout rooms gets back its state (lock, password, join lock) and keeps its lobby state
             const mainState = RoomBreakouts.takeMainState(channel);
             peers[channel] = { ...(mainState || {}) };
-            if (!mainState) RoomLobby.setEnabled(channel, lobbyEnabled);
+            if (!mainState) RoomLobby.setEnabled(channel, !openCoachingMode && lobbyEnabled);
         }
         if (!(channel in presenters)) presenters[channel] = {};
 
@@ -2013,7 +2073,7 @@ io.sockets.on('connect', async (socket) => {
             peer_ip: peer_ip,
             peer_name: peer_name,
             peer_uuid: peer_uuid,
-            is_presenter: is_presenter,
+            is_presenter: !openCoachingMode && is_presenter,
         };
 
         // Recover presenter status only from a disconnected socket. A live
@@ -2040,9 +2100,10 @@ io.sockets.on('connect', async (socket) => {
         // Match configured presenters against authenticated account names or the OIDC
         // verified email/sub, never client-selected display names.
         if (
-            oidcPresenter ||
-            breakoutTicket?.presenter ||
-            (authenticatedUsername && roomPresenters && roomPresenters.includes(authenticatedUsername))
+            !openCoachingMode &&
+            (oidcPresenter ||
+                breakoutTicket?.presenter ||
+                (authenticatedUsername && roomPresenters && roomPresenters.includes(authenticatedUsername)))
         ) {
             presenters[channel][socket.id] = presenter;
         } else {
@@ -2053,7 +2114,7 @@ io.sockets.on('connect', async (socket) => {
         }
 
         // Check if peer is presenter, if token check the presenter key
-        const isPresenter = peer_token ? is_presenter : isPeerPresenter(channel, socket.id, peer_name, peer_uuid);
+        const isPresenter = !openCoachingMode && (peer_token ? is_presenter : isPeerPresenter(channel, socket.id, peer_name, peer_uuid));
 
         // Room locked by the host for new participants, only presenters (or peers they admitted from the lobby) can still join
         if (peers[channel]['joinLock'] === true && !isPresenter && !breakoutTicket && !lobbyAdmitted) {
@@ -2116,8 +2177,6 @@ io.sockets.on('connect', async (socket) => {
 
         log.debug('[Join] - connected peers grp by roomId', peers);
 
-        await addPeerTo(channel);
-
         // Server-bound poll voter identity, never broadcast. peer_uuid is per browser (localStorage), so the
         // join-time name separates participants sharing a browser while a refresh/reconnect keeps the same vote.
         socket.pollVoterKey =
@@ -2125,12 +2184,28 @@ io.sockets.on('connect', async (socket) => {
                 ? 'u:' + JSON.stringify([peer_uuid, String(peer_name)])
                 : 's:' + socket.id;
 
+        const peerUpdates = addPeerTo(channel);
         channels[channel][socket.id] = socket;
         socket.channels[channel] = channel;
+        try {
+            if (coachingEnabled || coachingCalls.isEmailRoom(channel)) {
+                coachingCalls.enter(channel, socket, peer_name, () => {
+                    const peer = peers[channel]?.[socket.id];
+                    if (!peer || !peer.peer_video_status) return 'camera-off';
+                    return peer.peer_privacy_status ? 'privacy-mode' : null;
+                });
+            }
+        }
+        catch {
+            log.error('Coaching archive unavailable');
+            socket.emit('coaching:state', { interrupted: true });
+        }
         // Breakout tickets are bound to it, and revoked with the socket (kick out)
         socket.peerUuid = typeof peer_uuid === 'string' ? peer_uuid : '';
         socket.authIdentity = authenticatedUsername || verifiedPeerName || '';
         socket.breakoutTicketIds = new Set(breakoutTicket ? [breakoutTicket.jti] : []);
+        await peerUpdates;
+        if (!socket.connected) return;
 
         const peerCounts = getPeerCount(channel);
         const breakoutSession = RoomBreakouts.getByRoom(channel);
@@ -2162,6 +2237,7 @@ io.sockets.on('connect', async (socket) => {
                 enabled: configWhisper.enabled,
                 segmentSeconds: configWhisper.segmentSeconds,
             },
+            coachingIceServers: coachingEnabled ? iceServers : undefined,
             // KLIPY requires searches to originate from the browser, so only joined peers get the app key.
             gifSearch: gifSearchClientConfig,
             // Chat translation: capability flag, limits and the language list only (no credentials).
@@ -4003,7 +4079,8 @@ io.sockets.on('connect', async (socket) => {
      * @param {string} channel room id
      */
     async function addPeerTo(channel) {
-        for (let id in channels[channel]) {
+        for (const id of Object.keys(channels[channel])) {
+            if (id === socket.id || !channels[channel]?.[id]) continue;
             // offer false
             await channels[channel][id].emit('addPeer', {
                 peer_id: socket.id,
@@ -4039,6 +4116,8 @@ io.sockets.on('connect', async (socket) => {
         if (!(channel in socket.channels)) {
             return log.debug('[' + socket.id + '] [Warning] not in ', channel);
         }
+        try { coachingCalls?.leave(channel, socket); }
+        catch { log.error('Could not update coaching call on disconnect'); }
         try {
             // Handle WebHook
             if (webhook.enabled) {
@@ -4675,6 +4754,7 @@ function omitPeerUuid(config) {
  * @returns boolean
  */
 function isPeerPresenter(room_id, peer_id, peer_name, peer_uuid) {
+    if (openCoachingMode) return false;
     try {
         // peer_id MUST be the server-controlled socket.id of the caller.
         // Never trust a client-supplied peer_id, peer_name, or peer_uuid for
