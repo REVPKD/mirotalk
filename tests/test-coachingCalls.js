@@ -273,7 +273,7 @@ for (const { captureEnabled, consentRequired, port } of serverCases) describe(
         assert.notEqual((await create({ action: 'create' })).handle, numbered.handle);
         const landing = await (await fetch(base + '/call')).text();
         assert(landing.includes('coachingCreateRoom'));
-        assert(landing.includes('Client email'));
+        assert(landing.includes('Your email address'));
         assert(landing.includes('type="email"'));
         assert(!landing.includes('lastRoom'));
         const settings = await (await fetch(base + '/coaching/config')).json();

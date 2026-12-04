@@ -248,6 +248,7 @@ button:active {
 }
 
 .coaching-create { margin-top: 20px; }
+#coachingCreateRoom { display: flex; margin-inline: auto; }
 .coaching-secondary {
     width: auto;
     min-height: 36px;
