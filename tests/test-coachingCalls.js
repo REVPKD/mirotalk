@@ -4,6 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const vm = require('node:vm');
+const http = require('node:http');
 const { io } = require('socket.io-client');
 const { CoachingCalls, clientEmail } = require('../app/src/lib/coachingCalls');
 
@@ -171,6 +172,7 @@ for (const { captureEnabled, consentRequired, port } of serverCases) describe(
     function () {
     this.timeout(45000);
     const base = 'http://127.0.0.1:' + port;
+    let baserow;
     let root,
         server,
         logs = '';
@@ -186,6 +188,18 @@ for (const { captureEnabled, consentRequired, port } of serverCases) describe(
     }
 
     before(async () => {
+        baserow = http.createServer((req, res) => {
+            const url = new URL(req.url, 'http://localhost');
+            const email = url.searchParams.get('filter__field_42__equal');
+            if (url.pathname !== '/api/database/rows/table/123/' ||
+                req.headers.authorization !== 'Token test-client-token' ||
+                url.searchParams.get('include') !== 'field_42' || !email || email === 'offline@example.com') {
+                return res.writeHead(503).end();
+            }
+            const results = ['client@example.com', 'another@example.com'].includes(email) ? [{ field_42: email }] : [];
+            res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ count: results.length, results }));
+        });
+        await new Promise((resolve) => baserow.listen(0, '127.0.0.1', resolve));
         root = fs.mkdtempSync(path.join(os.tmpdir(), 'coach-server-'));
         server = spawn(process.execPath, ['app/src/server.js'], {
             cwd: path.join(__dirname, '..'),
@@ -206,6 +220,10 @@ for (const { captureEnabled, consentRequired, port } of serverCases) describe(
                 COACHING_LEGACY_PRESENTER: 'false',
                 COACHING_RECONNECT_SECONDS: '1',
                 COACHING_ARCHIVE_DIR: root,
+                COACHING_BASEROW_CLIENT_URL: 'http://127.0.0.1:' + baserow.address().port,
+                COACHING_BASEROW_CLIENT_TABLE: '123',
+                COACHING_BASEROW_CLIENT_EMAIL_FIELD_ID: '42',
+                COACHING_BASEROW_CLIENT_TOKEN: 'test-client-token',
                 JWT_KEY: 'test-coaching-jwt-key-0123456789-abcdefghijk',
                 COACHING_RECORDER_TOKEN: 'test-recorder-token-for-local-test-only',
             },
@@ -226,19 +244,20 @@ for (const { captureEnabled, consentRequired, port } of serverCases) describe(
         throw new Error('Coaching test server did not start: ' + logs);
     });
 
-    after(() => {
+    after(async () => {
         server?.kill();
+        if (baserow?.listening) await new Promise((resolve) => baserow.close(resolve));
         if (root) fs.rmSync(root, { recursive: true, force: true });
     });
 
     it('joins by email, creates numbered rooms, and requires consent only with capture', async () => {
-        async function create(body) {
+        async function create(body, status = 200) {
             const response = await fetch(base + '/coaching/room', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(body),
             });
-            assert.equal(response.status, 200);
+            assert.equal(response.status, status);
             return response.json();
         }
         const a = await create({ action: 'email', email: 'CLIENT@Example.com' });
@@ -246,6 +265,8 @@ for (const { captureEnabled, consentRequired, port } of serverCases) describe(
         assert.equal(a.url, b.url);
         assert.notEqual(a.url, (await create({ action: 'email', email: 'another@example.com' })).url);
         assert.match(a.url, new RegExp('^/join/coach-[a-f0-9]{32}$'));
+        assert.deepEqual(await create({ action: 'email', email: 'unknown@example.com' }, 404), { code: 'CLIENT_NOT_FOUND' });
+        assert.deepEqual(await create({ action: 'email', email: 'offline@example.com' }, 503), { code: 'CLIENT_LOOKUP_UNAVAILABLE' });
         const numbered = await create({ action: 'create' });
         assert.match(numbered.handle, /^[0-9]{16}$/);
         assert.equal(numbered.url, '/join/' + numbered.handle);

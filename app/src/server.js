@@ -640,6 +640,7 @@ const channels = {}; // collect channels
 const sockets = {}; // collect sockets
 const peers = {}; // collect peers info grp by channels
 const { CoachingCalls, clientEmail } = require('./lib/coachingCalls');
+const { hasCoachingClient } = require('./lib/coachingClients');
 const coachingEnabled = process.env.COACHING_CAPTURE_ENABLED === 'true';
 const coachingConsentRequired = config.coaching?.consentRequired === true;
 const coachingConsentVersion = 1;
@@ -925,7 +926,7 @@ app.get('/coaching/config', (_req, res) => {
     });
 });
 
-app.post('/coaching/room', createRoomTokenLimiter, (req, res) => {
+app.post('/coaching/room', createRoomTokenLimiter, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (req.body?.action === 'create') {
         const handle = coachingCalls.createNumber();
@@ -934,6 +935,15 @@ app.post('/coaching/room', createRoomTokenLimiter, (req, res) => {
     const email = clientEmail(req.body?.email);
     if (req.body?.action !== 'email' || !email) {
         return res.status(400).json({ message: 'Enter a valid client email.' });
+    }
+    try {
+        if (!(await hasCoachingClient(email))) {
+            return res.status(404).json({ code: 'CLIENT_NOT_FOUND' });
+        }
+    } catch (error) {
+        // HTTP errors may contain the lookup email and API token; log only the status.
+        log.warn('Coaching client lookup unavailable', { status: error.response?.status });
+        return res.status(503).json({ code: 'CLIENT_LOOKUP_UNAVAILABLE' });
     }
     return res.json({ url: '/join/' + coachingCalls.resolve(email) });
 });

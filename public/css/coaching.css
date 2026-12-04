@@ -264,6 +264,18 @@ button:active {
 .coaching-create-actions { display: flex; align-items: center; gap: 14px; }
 .coaching-create-actions a { color: #bae6fd; font-size: 0.875rem; }
 
+#coachingClientNotFound {
+    width: min(390px, calc(100% - 32px));
+    padding: 24px;
+    color: #f8fafc;
+    background: #101c30;
+    border: 1px solid var(--input-border);
+    border-radius: 16px;
+}
+#coachingClientNotFound::backdrop { background: rgba(3, 7, 18, 0.72); }
+.coaching-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.coaching-dialog-actions button { width: auto; min-height: 40px; font-size: 0.875rem; }
+
 button:hover .btn-arrow {
     transform: translateX(3px);
 }

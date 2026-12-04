@@ -1,5 +1,14 @@
 # Coaching calls on the VPS
 
+Email joins check the existing Baserow client table, even when capture is off. On the VPS, set these in the Node service's private environment (or its `.env` file) and restart Node:
+
+- `COACHING_BASEROW_CLIENT_URL`: Baserow base URL. Leave blank to use `COACHING_BASEROW_URL`.
+- `COACHING_BASEROW_CLIENT_TABLE`: numeric ID of the existing client table.
+- `COACHING_BASEROW_CLIENT_EMAIL_FIELD_ID`: numeric field ID of the client's email column (Email or single-line text). Use the number from `field_<id>` in the table's API docs.
+- `COACHING_BASEROW_CLIENT_TOKEN`: database token with read permission on the client table only.
+
+A confirmed miss offers to create a temporary numbered room. Missing settings or a failed lookup show a retry message; numbered rooms and existing room links still work. The lookup never writes to the client table. Use `COACHING_ARCHIVE_DIR` for the private on-disk archive and the separate Baserow call-log settings below for the worker's destination. No code changes are needed to set these locations.
+
 The landing page accepts a client email with or without capture. Anyone who knows that email or has the room link can join; there is no login or email verification in open mode. The **Create room** button makes a shareable 16-digit room that needs no email. There is no public directory or room history. Keep host/user authentication and OIDC off to use open mode, which has no presenter and no lobby. Serve the page over HTTPS.
 
 When capture is enabled, the pre-join recording consent prompt is off by default (`COACHING_CONSENT_REQUIRED=false` in `.env` or `coaching.consentRequired: false` in `app/src/config.js`). Set `COACHING_CONSENT_REQUIRED=true` (or `coaching.consentRequired: true`) if participants should accept recording before entering, including when opening a direct or legacy link. The server counts only time with two or more admitted participants. After a drop it waits 60 seconds by default; a return within that window resumes the same session and excludes the gap. After that, the same email opens a fresh call. A numbered link keeps its number and can open a fresh session. The recorder receives microphones only, on a separate WebRTC connection. Every ten active minutes the app asks each participant's browser for a JPG of their own camera and records why it skipped a frame when applicable. It keeps participant WAV segments, the mix, photos, transcript, and job status until manual deletion.

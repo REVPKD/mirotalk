@@ -193,12 +193,14 @@ if (coachingJoinForm) {
     const createdRoom = document.getElementById('coachingCreatedRoom');
     const invite = document.getElementById('coachingInvite');
     const enter = document.getElementById('coachingEnterRoom');
+    const clientNotFound = document.getElementById('coachingClientNotFound');
     async function requestCoachingRoom(body) {
         const response = await fetch('/coaching/room', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
         });
-        if (!response.ok) throw new Error('Room unavailable');
-        return response.json();
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.code || 'Room unavailable');
+        return result;
     }
     const email = new URLSearchParams(location.hash.slice(1)).get('email');
     if (email) {
@@ -210,12 +212,24 @@ if (coachingJoinForm) {
         if (joinButton.disabled) return;
         try {
             joinButton.disabled = true;
+            roomError.textContent = '';
             const { url } = await requestCoachingRoom({ action: 'email', email: roomName.value.trim() });
             location.assign(url);
-        } catch {
-            roomError.textContent = 'Could not open the call. Check the email and try again.';
+        } catch (error) {
             joinButton.disabled = false;
+            if (error.message === 'CLIENT_NOT_FOUND') {
+                clientNotFound.returnValue = '';
+                clientNotFound.showModal();
+            } else {
+                roomError.textContent = error.message === 'CLIENT_LOOKUP_UNAVAILABLE'
+                    ? 'Could not check the client email right now. Try again or create a temporary room.'
+                    : 'Could not open the call. Check the email and try again.';
+            }
         }
+    });
+    clientNotFound.addEventListener('close', () => {
+        if (clientNotFound.returnValue === 'create') createButton.click();
+        else roomName.focus();
     });
     createButton?.addEventListener('click', async () => {
         createButton.disabled = true;
@@ -227,6 +241,7 @@ if (coachingJoinForm) {
             enter.href = url;
             createStatus.textContent = 'Room ' + handle + ' is ready.';
             createdRoom.hidden = false;
+            invite.focus();
         } catch {
             createStatus.textContent = 'Could not create a room. Try again.';
         } finally {
